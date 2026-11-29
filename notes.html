@@ -81,10 +81,32 @@ var ACTIVE_SUBJECT='', ACTIVE_TOPIC='';
 var TOKEN='', USER=null, NOTES=[], ASSIGNMENTS=[], CURRENT_FILE={fileId:'',fileName:'',fileMimeType:''};
 function $(id){return document.getElementById(id)}
 function msg(id,text,type){var e=$(id);e.textContent=text;e.className='notice '+(type||'');e.classList.remove('hidden')}
-var bridgeFrame=null, bridgeReady=false, bridgeQueue=[], bridgePending={}, bridgeSeq=0;
-function bridgeSend(req){if(!bridgeReady){bridgeQueue.push(req);return;}bridgeFrame.contentWindow.postMessage({channel:'BJSL_LIBRARY_REQUEST',id:req.id,method:req.name,args:req.args},'https://script.google.com');}
-function call(name,args,ok,bad){var id='bjsl-'+(++bridgeSeq);bridgePending[id]={ok:ok,bad:bad};bridgeSend({id:id,name:name,args:args||[]});setTimeout(function(){if(bridgePending[id]){delete bridgePending[id];bad('The secure library connection timed out. Please refresh and try again.');}},60000)}
-function setupBridge(){bridgeFrame=document.getElementById('bjslBridge');window.addEventListener('message',function(ev){if(ev.origin!=='https://script.google.com'||!ev.data)return;if(ev.data.channel==='BJSL_LIBRARY_BRIDGE_READY'){bridgeReady=true;while(bridgeQueue.length)bridgeSend(bridgeQueue.shift());return;}if(ev.data.channel==='BJSL_LIBRARY_BRIDGE'){var p=bridgePending[ev.data.id];if(!p)return;delete bridgePending[ev.data.id];if(ev.data.ok)p.ok&&p.ok(ev.data.value);else p.bad&&p.bad(ev.data.value);}})}
+var bridgeFrame=null, bridgeReady=false, bridgeQueue=[], bridgePending={}, bridgeSeq=0, bridgePingTimer=null, bridgeHandshakeTimer=null;
+function bridgeSend(req){if(!bridgeReady){bridgeQueue.push(req);return;}bridgeFrame.contentWindow.postMessage({channel:'BJSL_LIBRARY_REQUEST',id:req.id,method:req.name,args:req.args},'*');}
+function failBridgeQueue(message){while(bridgeQueue.length){var req=bridgeQueue.shift(),p=bridgePending[req.id];if(p){delete bridgePending[req.id];p.bad&&p.bad(message);}}}
+function call(name,args,ok,bad){var id='bjsl-'+(++bridgeSeq);bridgePending[id]={ok:ok,bad:bad};bridgeSend({id:id,name:name,args:args||[]});setTimeout(function(){if(bridgePending[id]){delete bridgePending[id];bad('The library connection did not respond. Please refresh the page.');}},30000)}
+function setupBridge(){
+ bridgeFrame=document.getElementById('bjslBridge');
+ window.addEventListener('message',function(ev){
+  if(!bridgeFrame||ev.source!==bridgeFrame.contentWindow||!ev.data)return;
+  if(ev.data.channel==='BJSL_LIBRARY_BRIDGE_READY'){
+   bridgeReady=true;
+   if(bridgePingTimer){clearInterval(bridgePingTimer);bridgePingTimer=null;}
+   if(bridgeHandshakeTimer){clearTimeout(bridgeHandshakeTimer);bridgeHandshakeTimer=null;}
+   while(bridgeQueue.length)bridgeSend(bridgeQueue.shift());
+   return;
+  }
+  if(ev.data.channel==='BJSL_LIBRARY_BRIDGE'){
+   var p=bridgePending[ev.data.id];if(!p)return;delete bridgePending[ev.data.id];
+   if(ev.data.ok)p.ok&&p.ok(ev.data.value);else p.bad&&p.bad(ev.data.value);
+  }
+ });
+ // The Apps Script web app redirects to a Google-hosted iframe. Its READY
+ // message can arrive before this page installs its listener, so actively ping it.
+ function pingBridge(){if(!bridgeReady&&bridgeFrame&&bridgeFrame.contentWindow)bridgeFrame.contentWindow.postMessage({channel:'BJSL_LIBRARY_PING'},'*');}
+ pingBridge();bridgePingTimer=setInterval(pingBridge,500);
+ bridgeHandshakeTimer=setTimeout(function(){if(!bridgeReady){if(bridgePingTimer){clearInterval(bridgePingTimer);bridgePingTimer=null;}failBridgeQueue('Could not connect to the secure lecture-notes service. Check the Apps Script deployment and try again.');msg('loginMsg','Could not connect to the lecture-notes service. Please refresh or contact the administrator.','error');}},20000);
+}
 setupBridge();
 function login(ev){ev.preventDefault();msg('loginMsg','Signing in…');call('login',[$('identity').value.trim(),$('password').value],function(r){TOKEN=r.token;USER=r.user;sessionStorage.setItem('bj_notes_token',TOKEN);startApp()},function(e){msg('loginMsg',e,'error')})}
 function startApp(){ $('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('userBar').classList.remove('hidden');$('userName').textContent=USER.FullName+' · '+USER.Role;
