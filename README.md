@@ -21,3 +21,8 @@ A responsive, static educational website prepared for free hosting on GitHub Pag
 6. Wait for GitHub Pages to publish. Your website address will be `https://YOUR-GITHUB-USERNAME.github.io/brother-jarju-smart-learning/`.
 
 GitHub Pages is static hosting. This website's sample quiz and resource search run in the visitor's browser. Student accounts, private marks, uploads and database-backed features require a separate backend or your existing student portal.
+
+
+## Existing Student Portal
+
+The Student Login links open the existing Google Apps Script student portal in a new tab. This connects the public website to the existing portal without duplicating student accounts. Changes to student records, authentication, results, and private data remain managed by the existing portal.
